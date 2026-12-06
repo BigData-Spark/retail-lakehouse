@@ -236,14 +236,14 @@
     "expectation_suite_name": "default",
     "run_id": {
       "run_name": null,
-      "run_time": "2026-12-06T19:07:35.687725+00:00"
+      "run_time": "2026-12-06T19:46:39.994226+00:00"
     },
     "batch_kwargs": {
-      "ge_batch_id": "479593ca-f1a8-11f1-928a-223c55a869f0"
+      "ge_batch_id": "bc10828c-f1ad-11f1-8683-46ad3a125a57"
     },
     "batch_markers": {},
     "batch_parameters": {},
-    "validation_time": "20261206T190735.687630Z",
+    "validation_time": "20261206T194639.993998Z",
     "expectation_suite_meta": {
       "great_expectations_version": "0.18.21"
     }
