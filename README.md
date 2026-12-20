@@ -24,7 +24,7 @@ Le CA net additionne les montants signés de Silver, retours inclus. Le nombre d
 
 Après Gold, relancer la commande Spark ci-dessus avec `/app/src/sql/analyse_ventes.py` comme chemin de script. Elle affiche les indicateurs globaux, les classements produits et pays, les séries de CA quotidien et mensuel, les retours et les annulations mensuelles.
 
-Une commande est une facture distincte avec au moins une ligne de vente positive hors annulation. Le panier moyen est la moyenne du montant de ces ventes par commande, avant retours. Le taux de retour rapporte les unités retournées aux unités vendues sur la période. Les annulations mensuelles comptent les numéros de facture d’annulation distincts.
+Une commande est une facture distincte avec au moins une ligne de vente positive hors annulation. Le panier moyen est la moyenne du montant de ces ventes par commande, avant retours. Le taux de retour rapporte les unités retournées aux unités vendues sur la période Les annulations mensuelles comptent les numéros de facture d’annulation distincts.
 
 ### Variables ML pour le CA quotidien
 
