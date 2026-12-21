@@ -50,3 +50,21 @@ Pour reproduire toute la partie 2, exécuter successivement avec la commande Spa
 4. `src/ml/train_models.py`
 
 Les agrégats SQL complémentaires sont disponibles dans Gold : `sales_summary` (indicateurs globaux), `monthly_sales` (CA par mois), `return_summary` (volumes et taux de retour) et `monthly_cancellations` (factures annulées par mois). Les classements se lisent dans `product_revenue` et `country_sales`.
+
+
+## Partie 3 - Orchestration, MLOps, visualisation et gouvernance
+Voir [docs/partie3_orchestration.md](docs/partie3_orchestration.md). Démarrage :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\run_partie3.ps1 -RunPipeline
+powershell -ExecutionPolicy Bypass -File scripts\run_partie3.ps1 -BootstrapSuperset
+```
+
+| Interface | URL |
+|---|---|
+| Airflow (DAG `retail_lakehouse_pipeline`) | http://127.0.0.1:8080 |
+| MLflow | http://127.0.0.1:5000 |
+| Superset | http://127.0.0.1:8088 |
+| Grafana | http://127.0.0.1:3000 |
+
+Gouvernance : [catalogue](governance/catalog/catalog.yml) · [sécurité](governance/securite.md) · [RGPD](governance/rgpd.md).

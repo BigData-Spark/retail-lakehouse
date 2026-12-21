@@ -1,0 +1,39 @@
+{
+  "baseline": "J-7",
+  "best_model": "RandomForest",
+  "best_beats_baseline": true,
+  "models": [
+    {
+      "model": "RandomForest",
+      "mae": 11793.84604003061,
+      "rmse": 16092.571052399277,
+      "r2": 0.5300836727269813,
+      "mae_gain_vs_baseline_pct": 7.38,
+      "beats_baseline": true
+    },
+    {
+      "model": "TunedRandomForest",
+      "mae": 12437.038129568538,
+      "rmse": 17041.678907446294,
+      "r2": 0.47301965102783383,
+      "mae_gain_vs_baseline_pct": 2.32,
+      "beats_baseline": true
+    },
+    {
+      "model": "LinearRegression",
+      "mae": 12669.989857025455,
+      "rmse": 16550.626942537263,
+      "r2": 0.502951733503602,
+      "mae_gain_vs_baseline_pct": 0.49,
+      "beats_baseline": true
+    },
+    {
+      "model": "J-7",
+      "mae": 12732.945540540539,
+      "rmse": 18892.668488786323,
+      "r2": 0.35232628472298955,
+      "mae_gain_vs_baseline_pct": 0.0,
+      "beats_baseline": false
+    }
+  ]
+}

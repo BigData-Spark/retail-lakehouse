@@ -1,0 +1,320 @@
+# Catalogue de metadonnees du Lakehouse (CDC 10.1) - SOURCE DE VERITE editee a la main.
+# `python src/governance/build_catalog.py` la croise avec les schemas Delta reels et produit
+# governance/catalog.md + governance/catalog.json (et signale toute derive de schema).
+# Types : noms Spark (string, int, long, double, decimal, date, timestamp, boolean).
+owners:
+  m1: "Membre 1 - Ingestion, Lakehouse, qualite"
+  m2: "Membre 2 - Analytics et Machine Learning"
+  m3: "Membre 3 - Orchestration, visualisation, gouvernance"
+
+tables:
+# ------------------------------------------------------------------ BRONZE
+- name: bronze.online_retail
+  path: bronze/online_retail
+  layer: bronze
+  owner: m1
+  description: "Transactions historiques UCI Online Retail, telles que recues du CSV (tout en texte, aucune transformation)."
+  source: "UCI Machine Learning Repository - Online Retail (data/raw/online_retail.csv), couche Batch"
+  produced_by: src/bronze/batch_to_bronze.py
+  upstream: []
+  personal_data: {contains: true, columns: [CustomerID], note: "Identifiant client EN CLAIR : acces restreint, duree de conservation limitee (voir governance/rgpd.md)."}
+  retention: "12 mois maximum, puis purge ou pseudonymisation (proposition a valider)"
+  quality_rules: ["Rechargement complet rejouable (mode overwrite)", "Volume de reference : 541 909 lignes"]
+  columns:
+  - {name: InvoiceNo, type: string, description: "Numero de facture ; prefixe C = annulation"}
+  - {name: StockCode, type: string, description: "Code produit"}
+  - {name: Description, type: string, description: "Libelle du produit"}
+  - {name: Quantity, type: string, description: "Quantite achetee (negative pour un retour), brute en texte"}
+  - {name: InvoiceDate, type: string, description: "Date et heure de la transaction, brutes en texte"}
+  - {name: UnitPrice, type: string, description: "Prix unitaire en livres sterling, brut en texte"}
+  - {name: CustomerID, type: string, description: "Identifiant client (donnee personnelle potentielle)"}
+  - {name: Country, type: string, description: "Pays du client"}
+  - {name: ingestion_ts, type: timestamp, description: "Date d'ingestion dans le Lakehouse"}
+  - {name: source, type: string, description: "Origine de la ligne (batch_csv)"}
+
+- name: bronze.online_retail_stream
+  path: bronze/online_retail_stream
+  layer: bronze
+  owner: m1
+  description: "Evenements recus depuis Kafka (topic retail_transactions) par Spark Structured Streaming."
+  source: "Kafka retail_transactions (producteur src/ingestion/producer.py, rejeu du dataset), couche Speed"
+  produced_by: src/bronze/stream_to_bronze.py
+  upstream: []
+  personal_data: {contains: true, columns: [CustomerID], note: "Identifiant client EN CLAIR dans le message Kafka."}
+  retention: "12 mois maximum ; le topic Kafka a sa propre retention broker"
+  quality_rules: ["Checkpoint Spark : traitement exactly-once, reprise au bon offset", "Doublons de rejeu elimines en Silver (cle metier)"]
+  columns:
+  - {name: InvoiceNo, type: string, description: "Numero de facture"}
+  - {name: StockCode, type: string, description: "Code produit"}
+  - {name: Description, type: string, description: "Libelle du produit"}
+  - {name: Quantity, type: string, description: "Quantite, brute"}
+  - {name: InvoiceDate, type: string, description: "Date/heure de la transaction, brute"}
+  - {name: UnitPrice, type: string, description: "Prix unitaire, brut"}
+  - {name: CustomerID, type: string, description: "Identifiant client (donnee personnelle potentielle)"}
+  - {name: Country, type: string, description: "Pays du client"}
+  - {name: event_ts, type: string, description: "Heure d'emission de l'evenement par le producteur"}
+  - {name: kafka_partition, type: int, description: "Partition Kafka d'origine (tracabilite, calcul du retard)"}
+  - {name: kafka_offset, type: long, description: "Offset Kafka (tracabilite, calcul du retard)"}
+  - {name: ingestion_ts, type: timestamp, description: "Date d'ingestion dans le Lakehouse"}
+  - {name: source, type: string, description: "Origine de la ligne (kafka_stream)"}
+
+# ------------------------------------------------------------------ SILVER
+- name: silver.online_retail
+  path: silver/online_retail
+  layer: silver
+  owner: m1
+  description: "Transactions nettoyees, typees, dedoublonnees ; annulations et retours identifies ; client pseudonymise."
+  source: "Union de bronze.online_retail et bronze.online_retail_stream"
+  produced_by: src/silver/bronze_to_silver.py
+  upstream: [bronze.online_retail, bronze.online_retail_stream]
+  personal_data: {contains: true, columns: [CustomerHash], note: "Pseudonyme SHA-256 de CustomerID (voir limites dans governance/rgpd.md). Ne jamais afficher."}
+  retention: "36 mois (proposition a valider)"
+  quality_rules:
+  - "InvoiceNo non nul"
+  - "InvoiceDate non nul et de type timestamp"
+  - "Quantity de type entier ; UnitPrice de type double et strictement positif"
+  - "Country renseigne (UNKNOWN sinon) ; CustomerHash jamais vide"
+  - "Unicite de la cle metier (InvoiceNo, StockCode, InvoiceDate, Quantity, UnitPrice, CustomerHash)"
+  - "Controle automatise : src/quality/validate_silver.py (Great Expectations, 9 controles)"
+  columns:
+  - {name: InvoiceNo, type: string, description: "Numero de facture ; prefixe C = annulation"}
+  - {name: StockCode, type: string, description: "Code produit"}
+  - {name: Description, type: string, description: "Libelle du produit (UNKNOWN si vide)"}
+  - {name: Quantity, type: int, description: "Quantite ; negative pour un retour"}
+  - {name: InvoiceDate, type: timestamp, description: "Date et heure de la transaction"}
+  - {name: InvoiceDay, type: date, description: "Jour de la transaction (cle du CA journalier)"}
+  - {name: UnitPrice, type: double, description: "Prix unitaire en GBP, strictement positif"}
+  - {name: TotalAmount, type: double, description: "Quantity x UnitPrice arrondi a 2 decimales ; negatif pour annulations et retours"}
+  - {name: CustomerHash, type: string, description: "Client pseudonymise SHA-256 (UNKNOWN si inconnu)"}
+  - {name: Country, type: string, description: "Pays (UNKNOWN si vide)"}
+  - {name: is_cancelled, type: boolean, description: "Vrai si la facture est une annulation (InvoiceNo commence par C)"}
+  - {name: is_return, type: boolean, description: "Vrai si Quantity < 0"}
+  - {name: source, type: string, description: "Origine : batch_csv ou kafka_stream"}
+  - {name: ingestion_ts, type: timestamp, description: "Date d'ingestion Bronze (sert a la fraicheur)"}
+
+- name: silver.rejects
+  path: silver/rejects
+  layer: silver
+  owner: m1
+  description: "Transactions invalides conservees pour analyse, avec la raison du rejet (CDC 5.1)."
+  source: "Lignes ecartees de silver.online_retail"
+  produced_by: src/silver/bronze_to_silver.py
+  upstream: [bronze.online_retail, bronze.online_retail_stream]
+  personal_data: {contains: true, columns: [CustomerID], note: "CustomerID EN CLAIR dans les rejets (point d'attention RGPD)."}
+  retention: "6 mois (donnees d'analyse qualite uniquement)"
+  quality_rules: ["Chaque ligne a un reject_reason non nul", "Volume de reference : 2 512 lignes"]
+  columns:
+  - {name: InvoiceNo, type: string, description: "Numero de facture"}
+  - {name: StockCode, type: string, description: "Code produit"}
+  - {name: Description, type: string, description: "Libelle du produit"}
+  - {name: Quantity, type: int, description: "Quantite (NULL si non numerique)"}
+  - {name: InvoiceDate, type: timestamp, description: "Date de la transaction (NULL si invalide)"}
+  - {name: UnitPrice, type: double, description: "Prix unitaire (NULL ou <= 0 pour un rejet de prix)"}
+  - {name: CustomerID, type: string, description: "Identifiant client en clair"}
+  - {name: Country, type: string, description: "Pays"}
+  - {name: source, type: string, description: "Origine de la ligne"}
+  - {name: ingestion_ts, type: timestamp, description: "Date d'ingestion Bronze"}
+  - {name: reject_reason, type: string, description: "invoice_vide, date_invalide, quantity_non_numerique, prix_non_numerique ou prix_non_positif"}
+
+# ------------------------------------------------------------------ GOLD
+- name: gold.daily_sales
+  path: gold/daily_sales
+  layer: gold
+  owner: m2
+  description: "CA net et nombre de factures par jour."
+  source: "silver.online_retail"
+  produced_by: src/gold/silver_to_gold.py
+  upstream: [silver.online_retail]
+  personal_data: {contains: false}
+  retention: "Illimitee (agregats sans donnee personnelle)"
+  quality_rules: ["Somme du CA = CA Silver (verifie a chaque execution)"]
+  columns:
+  - {name: InvoiceDay, type: date, description: "Jour"}
+  - {name: NetRevenue, type: decimal, description: "CA net signe, retours inclus (GBP)"}
+  - {name: InvoiceCount, type: long, description: "Factures distinctes, avoirs inclus"}
+
+- name: gold.product_revenue
+  path: gold/product_revenue
+  layer: gold
+  owner: m2
+  description: "CA net et quantite nette par produit."
+  source: "silver.online_retail"
+  produced_by: src/gold/silver_to_gold.py
+  upstream: [silver.online_retail]
+  personal_data: {contains: false}
+  retention: "Illimitee"
+  quality_rules: ["Somme du CA = CA Silver"]
+  columns:
+  - {name: StockCode, type: string, description: "Code produit (inclut des codes de frais : POST, DOT, M...)"}
+  - {name: NetRevenue, type: decimal, description: "CA net (GBP)"}
+  - {name: NetQuantity, type: long, description: "Quantite nette vendue"}
+
+- name: gold.country_sales
+  path: gold/country_sales
+  layer: gold
+  owner: m2
+  description: "CA net, quantite et factures par pays."
+  source: "silver.online_retail"
+  produced_by: src/gold/silver_to_gold.py
+  upstream: [silver.online_retail]
+  personal_data: {contains: false}
+  retention: "Illimitee"
+  quality_rules: ["Somme du CA = CA Silver"]
+  columns:
+  - {name: Country, type: string, description: "Pays"}
+  - {name: NetRevenue, type: decimal, description: "CA net (GBP)"}
+  - {name: NetQuantity, type: long, description: "Quantite nette"}
+  - {name: InvoiceCount, type: long, description: "Factures distinctes"}
+
+- name: gold.sales_summary
+  path: gold/sales_summary
+  layer: gold
+  owner: m2
+  description: "Indicateurs globaux : CA net, commandes, quantite nette, panier moyen."
+  source: "silver.online_retail (Spark SQL)"
+  produced_by: src/sql/analyse_ventes.py
+  upstream: [silver.online_retail]
+  personal_data: {contains: false}
+  retention: "Illimitee"
+  quality_rules: []
+  columns:
+  - {name: ca_net, type: decimal, description: "CA net total (GBP)"}
+  - {name: commandes, type: long, description: "Commandes = factures de vente hors annulation"}
+  - {name: quantite_nette, type: long, description: "Quantite nette vendue"}
+  - {name: panier_moyen, type: decimal, description: "Montant moyen d'une commande avant retours"}
+
+- name: gold.monthly_sales
+  path: gold/monthly_sales
+  layer: gold
+  owner: m2
+  description: "CA net par mois."
+  source: "gold.daily_sales (Spark SQL)"
+  produced_by: src/sql/analyse_ventes.py
+  upstream: [gold.daily_sales]
+  personal_data: {contains: false}
+  retention: "Illimitee"
+  quality_rules: []
+  columns:
+  - {name: mois, type: date, description: "Premier jour du mois"}
+  - {name: ca_net, type: decimal, description: "CA net du mois (GBP)"}
+
+- name: gold.return_summary
+  path: gold/return_summary
+  layer: gold
+  owner: m2
+  description: "Volumes et taux de retour."
+  source: "silver.online_retail (Spark SQL)"
+  produced_by: src/sql/analyse_ventes.py
+  upstream: [silver.online_retail]
+  personal_data: {contains: false}
+  retention: "Illimitee"
+  quality_rules: []
+  columns:
+  - {name: factures_retour, type: long, description: "Factures contenant au moins un retour"}
+  - {name: unites_retournees, type: long, description: "Unites retournees"}
+  - {name: taux_retour_pct, type: decimal, description: "Unites retournees / unites vendues, en %"}
+
+- name: gold.monthly_cancellations
+  path: gold/monthly_cancellations
+  layer: gold
+  owner: m2
+  description: "Factures d'annulation distinctes par mois."
+  source: "silver.online_retail (Spark SQL)"
+  produced_by: src/sql/analyse_ventes.py
+  upstream: [silver.online_retail]
+  personal_data: {contains: false}
+  retention: "Illimitee"
+  quality_rules: []
+  columns:
+  - {name: mois, type: date, description: "Premier jour du mois"}
+  - {name: factures_annulees, type: long, description: "Factures d'annulation distinctes"}
+
+- name: gold.daily_ml_features
+  path: gold/daily_ml_features
+  layer: gold
+  owner: m2
+  description: "Variables du modele de prevision du CA journalier (une ligne par date, jours sans vente a zero)."
+  source: "gold.daily_sales"
+  produced_by: src/ml/prepare_features.py
+  upstream: [gold.daily_sales]
+  personal_data: {contains: false}
+  retention: "Illimitee"
+  quality_rules: ["Aucune variable historique ne regarde le jour a predire (pas de fuite de donnees)"]
+  columns:
+  - {name: InvoiceDay, type: date, description: "Jour"}
+  - {name: NetRevenue, type: decimal, description: "Cible : CA net du jour"}
+  - {name: DayOfWeek, type: int, description: "Jour de la semaine (lundi = 1)"}
+  - {name: Month, type: int, description: "Mois"}
+  - {name: DayOfMonth, type: int, description: "Jour du mois"}
+  - {name: IsWeekend, type: int, description: "1 si samedi ou dimanche"}
+  - {name: PreviousDaySales, type: decimal, description: "CA de J-1"}
+  - {name: PreviousWeekSales, type: decimal, description: "CA de J-7"}
+  - {name: MovingAverage7Days, type: decimal, description: "CA moyen de J-7 a J-1"}
+  - {name: PreviousInvoices, type: long, description: "Factures distinctes a J-1"}
+
+- name: gold.daily_predictions
+  path: gold/daily_predictions
+  layer: gold
+  owner: m2
+  description: "CA observe et previsions des modeles sur la periode de test (derniers 20 % de l'historique)."
+  source: "gold.daily_ml_features + modeles MLlib"
+  produced_by: src/ml/train_models.py
+  upstream: [gold.daily_ml_features]
+  personal_data: {contains: false}
+  retention: "Illimitee"
+  quality_rules: ["Separation chronologique entrainement/test"]
+  columns:
+  - {name: InvoiceDay, type: date, description: "Jour de test"}
+  - {name: NetRevenue, type: decimal, description: "CA observe"}
+  - {name: BaselinePrediction, type: double, description: "Reference : CA du meme jour la semaine precedente"}
+  - {name: LinearPrediction, type: double, description: "Prevision de la regression lineaire"}
+  - {name: ForestPrediction, type: double, description: "Prevision de la foret aleatoire initiale"}
+  - {name: TunedForestPrediction, type: double, description: "Prevision de la foret selectionnee sur validation"}
+
+- name: gold.model_metrics
+  path: gold/model_metrics
+  layer: gold
+  owner: m2
+  description: "MAE, RMSE et R2 de chaque modele et de la reference sur la periode de test."
+  source: "gold.daily_predictions"
+  produced_by: src/ml/train_models.py
+  upstream: [gold.daily_predictions]
+  personal_data: {contains: false}
+  retention: "Illimitee (l'historique complet est dans MLflow)"
+  quality_rules: []
+  columns:
+  - {name: Model, type: string, description: "J-7, LinearRegression, RandomForest ou TunedRandomForest"}
+  - {name: MAE, type: double, description: "Erreur absolue moyenne (GBP)"}
+  - {name: RMSE, type: double, description: "Racine de l'erreur quadratique moyenne (GBP)"}
+  - {name: R2, type: double, description: "Coefficient de determination"}
+
+# ------------------------------------------------------------------ SERVING (PostgreSQL)
+- name: serving.gold_copies
+  store: "PostgreSQL retail_dwh, schema serving"
+  layer: serving
+  owner: m3
+  description: "Copie des tables Gold agregees (daily_sales, country_sales, monthly_sales, monthly_cancellations, return_summary, sales_summary, daily_predictions, model_metrics) + product_revenue enrichie du libelle produit + top_products (20) et top_countries (10). Colonnes en snake_case."
+  source: "Tables Gold correspondantes"
+  produced_by: src/serving/export_gold_to_postgres.py
+  upstream: [gold.daily_sales, gold.product_revenue, gold.country_sales, gold.sales_summary, gold.monthly_sales, gold.return_summary, gold.monthly_cancellations, gold.daily_predictions, gold.model_metrics]
+  personal_data: {contains: false, note: "Le script refuse toute colonne contenant 'customer'."}
+  retention: "Reconstruite a chaque execution du DAG"
+  quality_rules: ["Lecture seule pour Superset (role superset_ro)", "Export tout-ou-rien dans une transaction"]
+  columns: []
+
+- name: monitoring.pipeline_metrics
+  store: "PostgreSQL retail_dwh, schema monitoring"
+  layer: monitoring
+  owner: m3
+  description: "Metriques techniques (Kafka, volumes, rejets, fraicheur, qualite) mesurees toutes les 30 s pour Grafana."
+  source: "Kafka, tables Delta, rapport Great Expectations"
+  produced_by: src/monitoring/collect_metrics.py
+  upstream: [bronze.online_retail_stream, silver.online_retail, silver.rejects]
+  personal_data: {contains: false}
+  retention: "30 jours"
+  quality_rules: []
+  columns:
+  - {name: ts, type: timestamp, description: "Horodatage de la mesure (UTC)"}
+  - {name: metric, type: string, description: "Nom de la metrique"}
+  - {name: label, type: string, description: "Etiquette (ex. numero de partition)"}
+  - {name: value, type: double, description: "Valeur"}
