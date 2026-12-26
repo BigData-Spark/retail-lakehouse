@@ -1,0 +1,2 @@
+# Les scripts shell tournent dans Linux : toujours LF, meme sous Windows
+*.sh text eol=lf

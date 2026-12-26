@@ -1,11 +1,21 @@
-﻿# Regles Silver (conformes CDC 4.2 et 5.1)
-Source : 541909 lignes, 2010-12-01 -> 2011-12-09, 38 pays.
-1. Doublons : cle metier = InvoiceNo + StockCode + InvoiceDate + Quantity + UnitPrice + CustomerID ; une seule ligne gardee.
-2. Transactions invalides (UnitPrice <= 0, InvoiceNo ou InvoiceDate vide, date invalide) : retirees de Silver et CONSERVEES dans la table silver/rejects avec la colonne reject_reason.
-3. Annulations : InvoiceNo commencant par C -> is_cancelled = true (gardees).
-4. Retours : Quantity < 0 -> is_return = true (gardes).
-5. Types : InvoiceDate -> timestamp, Quantity -> int, UnitPrice -> double.
-6. Valeurs manquantes : Description et Country vides -> UNKNOWN ; CustomerID vide -> UNKNOWN.
-7. RGPD : CustomerID pseudonymise en SHA-256 (CustomerHash), CustomerID en clair absent de Silver.
-8. Colonnes ajoutees : TotalAmount = Quantity*UnitPrice, InvoiceDay = date(InvoiceDate).
-Schema Silver fige : InvoiceNo, StockCode, Description, Quantity, InvoiceDate, InvoiceDay, UnitPrice, TotalAmount, CustomerHash, Country, is_cancelled, is_return, source, ingestion_ts
+# Règles de la couche Silver
+
+Ces règles suivent les sections 4.2 et 5.1 du cahier des charges.
+
+**Source :** 541 909 lignes, du 1ᵉʳ décembre 2010 au 9 décembre 2011, 38 pays.
+**Résultat :** 534 127 lignes propres et 2 512 lignes rejetées.
+
+| N° | Règle | Ce qui est fait |
+|---|---|---|
+| 1 | **Doublons** | Une seule ligne est gardée quand la facture, le produit, la date, la quantité, le prix et le client sont identiques |
+| 2 | **Lignes invalides** | Prix nul ou négatif, facture vide ou date invalide : la ligne va dans `silver/rejects` avec son motif (`reject_reason`) |
+| 3 | **Annulations** | Une facture qui commence par C est gardée avec `is_cancelled = true` |
+| 4 | **Retours** | Une quantité négative est gardée avec `is_return = true` |
+| 5 | **Types** | `InvoiceDate` devient une date, `Quantity` un entier, `UnitPrice` un nombre décimal |
+| 6 | **Valeurs manquantes** | Une description, un pays ou un client vide devient `UNKNOWN` |
+| 7 | **RGPD** | `CustomerID` est remplacé par `CustomerHash` (SHA-256) et n'est jamais en clair dans Silver |
+| 8 | **Colonnes ajoutées** | `TotalAmount` = quantité × prix ; `InvoiceDay` = jour de la facture |
+
+**Pourquoi garder les annulations et les retours ?** Ils réduisent le chiffre d'affaires. Les supprimer donnerait un total trop élevé.
+
+**Colonnes de Silver :** InvoiceNo, StockCode, Description, Quantity, InvoiceDate, InvoiceDay, UnitPrice, TotalAmount, CustomerHash, Country, is_cancelled, is_return, source, ingestion_ts.

@@ -1,86 +1,100 @@
-# Partie 1 - Ingestion, Lakehouse et qualite
+# Partie 1 - Ingestion, lakehouse et qualité
 
-Responsable : Bouthaina. Couvre les sections 3.3, 4.2, 5.1, 5.2, 10.2, 10.3 et 13 du cahier des charges.
+Responsable : Bouthaina Bouargane. Couvre les sections 3.3, 4.2, 5.1, 5.2, 10.2, 10.3 et 13 du cahier des charges.
 
-## Demarrage rapide (a faire une fois par membre)
-1. `git clone https://github.com/BigData-Spark/retail-lakehouse.git` puis `cd retail-lakehouse` (garder ce nom de dossier : le reseau Docker s'appelle `retail-lakehouse_default`)
+Cette partie prend le fichier de ventes, le charge de deux façons (en une fois et par Kafka), le nettoie, puis vérifie sa qualité.
+
+## 1. Démarrage rapide
+
+1. `git clone https://github.com/BigData-Spark/retail-lakehouse.git`, puis `cd retail-lakehouse`
 2. Ouvrir Docker Desktop
-3. `uv venv .venv --python 3.11` puis `.venv\Scripts\activate` puis `uv pip install -r requirements.lock`
+3. `uv venv .venv --python 3.11`, puis `.venv\Scripts\activate`, puis `uv pip install -r requirements.lock`
 4. `powershell -ExecutionPolicy Bypass -File scripts\run_partie1.ps1`
 
-Le script fait tout dans l'ordre et s'arrete a la premiere erreur : dataset, image Spark, Kafka + topic, batch -> Bronze, producteur Kafka, streaming -> Bronze, Silver, Great Expectations, test negatif.
+Le script lance tout dans l'ordre et s'arrête à la première erreur : données, image Spark, Kafka, chargement batch, producteur Kafka, streaming, Silver, Great Expectations et test négatif.
+
 Fin attendue : `PARTIE 1 OK : Silver pret dans data/lakehouse/silver/online_retail`.
-Premier lancement long (image Spark ~10 min, jars Kafka/Delta ~5 min) ; ensuite quelques minutes. Relancer est sans risque.
 
-## Fichiers de la partie 1
-| Fichier | Role |
+Le premier lancement est long, car il construit l'image Spark et télécharge les bibliothèques. On peut relancer le script sans risque.
+
+## 2. Architecture
+
+| Étape | Ce qui se passe |
 |---|---|
-| `config/pipeline.env` | configuration (image, memoire, packages, Kafka, volume du producteur) |
-| `scripts/run_partie1.ps1` | lance toute la partie 1 |
-| `docker-compose.yml` | Kafka 3.7.0 (KRaft), port limite a 127.0.0.1 |
-| `docker/spark/Dockerfile` | image Spark 3.5.3 + Great Expectations |
-| `src/ingestion/producer.py` | generation / rejeu du flux Kafka (`--limit`, `--skip`, `--rate`) |
-| `src/bronze/batch_to_bronze.py` | CSV -> `bronze/online_retail` |
-| `src/bronze/stream_to_bronze.py` | Kafka -> `bronze/online_retail_stream` (Structured Streaming, checkpoint exactly-once) |
-| `src/silver/bronze_to_silver.py` | union des 2 Bronze -> `silver/online_retail` + `silver/rejects` |
-| `src/quality/validate_silver.py` | 9 controles GE -> `docs/quality/ge_silver_results.json` |
-| `tests/test_quality_negative.py` | prouve que les controles detectent les anomalies |
-| `docs/regles_silver.md` | regles de nettoyage et schema Silver fige |
+| **Chemin batch** | Le CSV complet est chargé dans Bronze |
+| **Chemin streaming** | Un producteur Python envoie des lignes dans le topic Kafka `retail_transactions`, puis Spark les écrit dans Bronze |
+| **Silver** | Les deux Bronze sont réunis, puis nettoyés |
+| **Qualité** | Great Expectations vérifie Silver ; en cas d'échec, le script renvoie le code 1 |
 
-## Architecture (Lambda + medaillon)
-- Batch layer : CSV -> Bronze batch
-- Speed layer : producteur -> Kafka `retail_transactions` -> Bronze stream
-- Silver : union batch + stream, typage, valeurs manquantes, invalides -> rejets, doublons par cle metier, annulations/retours, CustomerID -> SHA-256
-- Qualite : Great Expectations sur Silver (code retour 1 si echec)
+Le streaming garde sa position dans Kafka avec un checkpoint : une relance ne relit pas les messages déjà traités.
 
-## Resultats de reference (06/12/2026)
-| Etape | Resultat |
+## 3. Fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `config/pipeline.env` | Configuration : image, mémoire, bibliothèques, Kafka, nombre de messages |
+| `scripts/run_partie1.ps1` | Lance toute la partie 1 |
+| `docker-compose.yml` | Kafka 3.7.0 (KRaft), port limité à 127.0.0.1 |
+| `docker/spark/Dockerfile` | Image Spark 3.5.3 avec Great Expectations |
+| `src/ingestion/producer.py` | Envoie les lignes du CSV dans Kafka (`--limit`, `--skip`, `--rate`) |
+| `src/bronze/batch_to_bronze.py` | CSV vers `bronze/online_retail` |
+| `src/bronze/stream_to_bronze.py` | Kafka vers `bronze/online_retail_stream` |
+| `src/silver/bronze_to_silver.py` | Bronze vers `silver/online_retail` et `silver/rejects` |
+| `src/quality/validate_silver.py` | 9 contrôles, résultat dans `docs/quality/ge_silver_results.json` |
+| `tests/test_quality_negative.py` | Prouve que les contrôles détectent les erreurs |
+| `docs/regles_silver.md` | Règles de nettoyage et colonnes de Silver |
+
+## 4. Résultats
+
+Obtenus le 06/12/2026 et retrouvés à l'identique le 26/12/2026.
+
+| Étape | Résultat |
 |---|---|
 | Bronze batch | 541 909 lignes |
-| Bronze stream | messages Kafka recus, relance sans doublon (checkpoint) |
-| Silver | 534 127 lignes, 9 251 annulations/retours, 132 565 clients UNKNOWN |
-| Rejets conserves | 2 512 |
-| Great Expectations | 9/9 |
-| Test negatif | 6/6 anomalies detectees |
+| Bronze streaming | 5 000 messages par exécution, soit 10 000 le 26/12 après deux exécutions |
+| Silver | 534 127 lignes |
+| Annulations et retours | 9 251 lignes |
+| Lignes sans client connu | 132 565 |
+| Rejets conservés | 2 512, tous avec un prix nul ou négatif |
+| Great Expectations | 9 contrôles réussis sur 9 |
+| Test négatif | 6 erreurs détectées sur 6 |
 
-## Points d'attention
-- Les messages Kafka rejouent le dataset (deja charge en batch) : la cle metier les dedoublonne, Silver reste a 534 127 lignes.
-- Si le conteneur Kafka est recree (`docker compose down`, modification du compose) : supprimer `data/lakehouse/_checkpoints/bronze_stream` et `data/lakehouse/bronze/online_retail_stream`, puis relancer le script.
-- Securite : port Kafka publie sur 127.0.0.1 uniquement ; aucun secret dans `config/pipeline.env` ; CustomerID jamais en clair dans Silver.
+## 5. À savoir
 
-## Passation
+- **Le flux Kafka est simulé.** Ses messages rejouent le CSV déjà chargé en batch. Silver les reconnaît comme doublons et reste donc à 534 127 lignes.
+- **Si le conteneur Kafka est recréé**, ses anciens messages sont perdus. Il faut déplacer `data/lakehouse/_checkpoints/bronze_stream` et `data/lakehouse/bronze/online_retail_stream` hors du lakehouse, puis relancer.
+- **Sécurité** : Kafka est accessible seulement depuis l'ordinateur local, `config/pipeline.env` ne contient aucun mot de passe et l'identifiant client n'est jamais en clair dans Silver.
 
-### Membre 2 - Gold, Spark SQL, MLlib : ce que tu recois
+## 6. Ce que les autres parties utilisent
+
+### Table Silver
+
 Lecture : `spark.read.format("delta").load("/app/data/lakehouse/silver/online_retail")`
 
 | Colonne | Type | Sens |
 |---|---|---|
-| InvoiceNo | string | numero de facture (commence par C = annulation) |
-| StockCode / Description | string | produit (Description vide -> UNKNOWN) |
-| Quantity | int | negative pour un retour |
-| InvoiceDate / InvoiceDay | timestamp / date | date-heure / jour (cle du CA journalier) |
-| UnitPrice | double | toujours > 0 (prix <= 0 dans silver/rejects) |
-| TotalAmount | double | Quantity x UnitPrice, negatif pour annulations/retours |
-| CustomerHash | string | client SHA-256, UNKNOWN si inconnu (ne jamais afficher) |
-| Country | string | pays (UNKNOWN si vide) |
-| is_cancelled / is_return | boolean | annulation / retour |
-| source / ingestion_ts | string / timestamp | origine (batch_csv, kafka_stream) et date d'ingestion |
+| `InvoiceNo` | string | Numéro de facture ; il commence par C pour une annulation |
+| `StockCode`, `Description` | string | Produit ; une description vide devient `UNKNOWN` |
+| `Quantity` | int | Quantité, négative pour un retour |
+| `InvoiceDate`, `InvoiceDay` | timestamp, date | Date avec heure, et jour seul |
+| `UnitPrice` | double | Prix unitaire, toujours supérieur à 0 |
+| `TotalAmount` | double | Quantité × prix, négatif pour un retour ou une annulation |
+| `CustomerHash` | string | Client pseudonymisé, `UNKNOWN` s'il est inconnu ; à ne jamais afficher |
+| `Country` | string | Pays, `UNKNOWN` s'il est vide |
+| `is_cancelled`, `is_return` | boolean | Annulation, retour |
+| `source`, `ingestion_ts` | string, timestamp | Origine et date d'arrivée |
 
-- CA journalier (cible ML) : `sum(TotalAmount)` par `InvoiceDay`, annulations incluses (elles reduisent le CA reel).
-- Ne pas filtrer CustomerHash = UNKNOWN (25 % des lignes) pour le CA.
-- Schema fige : toute modification se decide a trois.
+- Le chiffre d'affaires d'un jour est la somme de `TotalAmount`, annulations comprises.
+- Il ne faut pas retirer les clients `UNKNOWN` (25 % des lignes) : leurs ventes sont réelles.
+- Toute modification des colonnes se décide à trois.
 
-### Membre 3 - Airflow, MLflow, Grafana
-| Tache DAG (CDC 8) | Script |
+### Tâches Airflow
+
+| Étape | Script |
 |---|---|
-| 2. Ingestion des transactions | `src/ingestion/producer.py` (KAFKA_BOOTSTRAP : 127.0.0.1:9092 depuis Windows, kafka:29092 depuis un conteneur) |
-| 3. Chargement Bronze | `src/bronze/batch_to_bronze.py` puis `src/bronze/stream_to_bronze.py` (reseau `retail-lakehouse_default`) |
-| 4. Nettoyage Silver | `src/silver/bronze_to_silver.py` |
-| 5. Validation GE | `src/quality/validate_silver.py` (exit 1 -> stopper le DAG) |
+| Ingestion | `src/ingestion/producer.py` ; Kafka est à `127.0.0.1:9092` depuis Windows et à `kafka:29092` depuis un conteneur |
+| Bronze | `src/bronze/batch_to_bronze.py` et `src/bronze/stream_to_bronze.py` |
+| Silver | `src/silver/bronze_to_silver.py` |
+| Qualité | `src/quality/validate_silver.py`, qui arrête le DAG en cas d'échec |
 
-Les commandes Docker exactes sont dans `scripts/run_partie1.ps1` (fonction `Lancer-Spark`). Le stream s'arrete seul (availableNow), donc il est planifiable ; `STREAM_CONTINU=1` pour un flux permanent.
-Metriques Grafana : messages Kafka (`bronze/online_retail_stream`, colonne kafka_offset), lignes rejetees (`silver/rejects`), fraicheur (max `ingestion_ts` de Silver), qualite (`docs/quality/ge_silver_results.json`).
-
-### Hors perimetre de la partie 1
-- Gold, Spark SQL, MLlib (membre 2) ; DAG Airflow, MLflow, Superset, Grafana, catalogue (membre 3).
-- Spark n'est pas un service du compose : les scripts tournent via `docker run retail-spark:3.5.3`. L'ajouter au compose si Airflow en a besoin.
+Le streaming s'arrête seul quand il a tout lu, donc Airflow peut le planifier. La variable `STREAM_CONTINU=1` le laisse tourner en permanence.

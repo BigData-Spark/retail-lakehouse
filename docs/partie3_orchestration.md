@@ -1,6 +1,6 @@
 # Partie 3 - Orchestration, MLOps, visualisation, gouvernance
 
-Responsable : membre 3. Couvre les sections 8, 9, 10 et 13 du cahier des charges
+Responsable : Assia Marzak (membre 3). Couvre les sections 8, 9, 10 et 13 du cahier des charges
 (Airflow, MLflow, Superset, Grafana, catalogue, sécurité, RGPD).
 
 ## 1. Démarrage rapide
@@ -28,7 +28,7 @@ Le script crée `.env` avec des secrets aléatoires (les mots de passe de connex
 
 ## 2. Architecture ajoutée
 ```
-                       Airflow (DAG retail_lakehouse_pipeline, 15 tâches)
+                       Airflow (DAG retail_lakehouse_pipeline, 16 tâches)
                           │  docker run (socket Docker)
         ┌─────────────────┼──────────────────────┐
    retail-spark:3.5.3          retail-tools:1.0 (Python 3.11 + deltalake, sans Spark)
@@ -52,10 +52,10 @@ l'export copie donc les tables Gold agrégées (sans aucune donnée client).
 | `src/monitoring/collect_metrics.py` | métriques Kafka/volumes/rejets/fraîcheur/qualité → PostgreSQL `monitoring` (toutes les 30 s) |
 | `grafana/provisioning/`, `grafana/dashboards/pipeline_monitoring.json` | sources de données et tableau de bord (13 panneaux) chargés automatiquement |
 | `superset/bootstrap_dashboard.py`, `superset/superset_config.py` | création du dashboard par l'API ; configuration sans secret |
-| `src/governance/build_catalog.py`, `governance/catalog/catalog.yml` | catalogue (16 tables) → `governance/catalog.md` et `.json` + détection de dérive de schéma |
+| `src/governance/build_catalog.py`, `governance/catalog/catalog.yml` | catalogue (17 tables) → `governance/catalog.md` et `.json` + détection de dérive de schéma |
 | `governance/securite.md`, `governance/rgpd.md` | sécurité (10.2) et RGPD (10.3) |
 | `docker/airflow`, `docker/tools`, `docker/superset`, `docker/postgres/init-db.sh` | images et initialisation des bases et des rôles |
-| `tests/test_partie3.py` | 5 tests (catalogue, garde-fou RGPD, structure du DAG) |
+| `tests/test_partie3.py` | 6 tests (catalogue, garde-fou RGPD, structure du DAG, propagation des échecs) |
 
 ## 4. Le DAG
 ```
@@ -63,6 +63,8 @@ check_data_availability ─┬─ ingest_transactions ─ load_bronze_stream ─
                          └─ load_bronze_batch ────────────────────────┴─ bronze_to_silver ─ validate_great_expectations
  ─ build_gold_tables ─ spark_sql_analytics ─ prepare_ml_features ─ train_models ─ evaluate_models ─┬─ log_to_mlflow ──────────┐
                                                                                                     └─ export_serving ─ build_catalog ─ collect_metrics
+
+pipeline_succeeded : dernière tâche, en succès seulement si log_to_mlflow, build_catalog et collect_metrics ont réussi
 ```
 | Étape du CDC 8.1 | Tâche |
 |---|---|
@@ -80,7 +82,7 @@ check_data_availability ─┬─ ingest_transactions ─ load_bronze_stream ─
 Choix de conception :
 - **Dépendances et échecs** : `retries=1` (2 min) sur les tâches techniques, `retries=0` sur la qualité et l'évaluation (un échec de données ne se corrige pas en réessayant) ; `collect_metrics` s'exécute toujours (`all_done`) pour que Grafana voie aussi les échecs.
 - **Un seul job Spark à la fois** (pool `spark`, 1 slot) : évite de saturer la mémoire d'un portable.
-- **Mêmes commandes que la partie 1** : chaque tâche exécute le `docker run retail-spark:3.5.3 … spark-submit` de `run_partie1.ps1`. Aucun script des binômes n'a été modifié.
+- **Mêmes commandes que la partie 1** : chaque tâche exécute le `docker run retail-spark:3.5.3 … spark-submit` de `run_partie1.ps1`.
 - **Rejeu** : le DAG est planifié `@daily` ; relancer est sans risque (Bronze en `overwrite`, déduplication Silver, checkpoint Kafka).
 
 ## 5. MLflow (CDC 8.2)
@@ -89,10 +91,10 @@ forêt, forêt sélectionnée).
 
 | Exigence | Réalisation |
 |---|---|
-| Paramètres des modèles | hyperparamètres réels lus dans `data/models/*/metadata` (profondeur, nombre d'arbres, graine, régularisation…) + dates de test |
+| Paramètres des modèles | étapes du Pipeline et hyperparamètres réels lus dans `data/models/*/stages` (profondeur, nombre d'arbres, graine, régularisation…) + dates de test |
 | Métriques | MAE, RMSE, R², gain de MAE par rapport à J-7 |
 | Comparer les modèles | vue « Compare » de l'expérience ; tri par `mae` |
-| Sauvegarder les modèles | dossier MLlib complet en artefact `spark_model` + CSV de prévisions |
+| Sauvegarder les modèles | `PipelineModel` complet en artefact `spark_model` + CSV de prévisions |
 | Historique | un run par exécution, conservé en base PostgreSQL |
 | Registry | le meilleur modèle ML est enregistré `retail_daily_revenue_forecaster`, alias `champion` |
 
@@ -125,19 +127,16 @@ Hive Metastore n'a pas été déployé (le CDC dit « pourra être étudié ») 
 volume de configuration sans bénéfice pour ce périmètre ; le catalogue YAML versionné dans Git + la détection de dérive couvrent le besoin.
 Sécurité : `governance/securite.md`. RGPD : `governance/rgpd.md`.
 
-## 9. Ce qui a été vérifié et ce qui ne l'a pas été
-Vérifié (exécution réelle, avec des tables Delta synthétiques de petite taille et PostgreSQL 16 / MLflow 2.17.2 / Airflow 2.10.3) :
-- le script d'initialisation crée bien bases et rôles, et les permissions refusent ce qu'elles doivent refuser ;
-- l'export serving, le collecteur de métriques, le catalogue (y compris la détection de dérive), l'évaluation et la journalisation MLflow
-  (runs, artefacts, registry) ;
-- les 13 requêtes SQL du tableau de bord Grafana s'exécutent sans erreur ;
-- le DAG se charge dans Airflow 2.10.3 : 15 tâches, bonnes dépendances, commandes `docker run` générées correctes ; 5 tests pytest passent.
-
-**Non vérifié (Docker non disponible là où le code a été écrit) : à contrôler à la première exécution.**
-Construction des images (surtout `docker/superset`), `docker compose up`, les `docker run` réels depuis Airflow (accès au socket Docker, chemins Windows),
-lecture par `deltalake` des tables écrites par Spark, mesure du retard avec un vrai broker Kafka, import du tableau de bord Grafana, et création des
-graphiques Superset par l'API. Le schéma réel de `daily_ml_features`/`daily_predictions` est comparé au catalogue par `build_catalog` : toute
-différence de type s'affiche en « DERIVE » dans les logs de la tâche.
+## 9. Ce qui a été vérifié
+Vérifié le 26/12/2026 sur les données réelles, sous Windows avec Docker Desktop :
+- les images se construisent et tous les services démarrent (`run_partie3.ps1`) ;
+- le DAG complet réussit : 16 tâches sur 16, en 6 min 22 s ;
+- les totaux Gold sont stables d'une exécution à l'autre : 9 747 579,22 £ et 19 960 commandes ;
+- MLflow enregistre les 4 modèles, et la version la plus récente du registre porte l'alias `champion` ;
+- le tableau de bord Superset affiche les mêmes chiffres que Gold ;
+- Grafana affiche 10 000 messages Kafka consommés, un retard de 0 et la qualité en succès ;
+- le catalogue décrit 17 tables sans dérive de schéma ;
+- les 6 tests de `tests/test_partie3.py` passent dans l'image Airflow (4 sous Windows, où les 2 tests Airflow sont ignorés).
 
 ## 10. Dépannage
 | Symptôme | Piste |
@@ -147,4 +146,8 @@ différence de type s'affiche en « DERIVE » dans les logs de la tâche.
 | `docker: invalid volume specification` | `HOST_PROJECT_DIR` doit être de la forme `C:/Users/nom/retail-lakehouse` (le script le remplit) |
 | Grafana « password authentication failed » | volume Postgres créé avec d'anciens secrets : `docker compose down -v` (efface les bases) puis relancer le script |
 | Retard Kafka toujours à 0 | normal quand tout est consommé ; relancer le producteur sans `load_bronze_stream` pour voir monter le retard |
+| Superset vide (« No data ») pour le compte `analyste` | créer le rôle « Analyste_Retail » décrit en section 6 |
+| `The container name "/kafka" is already in use` | un autre projet utilise ce nom : `docker rename kafka kafka-ancien`, puis relancer |
+| PostgreSQL s'arrête avec le code 127 | `docker/postgres/init-db.sh` est en CRLF : le remettre en LF, puis recréer le conteneur |
+| `load_bronze_stream` échoue après la recréation de Kafka | déplacer `data/lakehouse/_checkpoints/bronze_stream` et `data/lakehouse/bronze/online_retail_stream` hors du lakehouse, puis relancer |
 | Manque de RAM | baisser `DRIVER_MEMORY=2g` dans `.env`, fermer Superset (`docker compose stop superset superset-init`) pendant l'entraînement |

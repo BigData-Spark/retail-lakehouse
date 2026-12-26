@@ -17,6 +17,7 @@ Le projet n'est jamais monte en entier : seuls src/, data/, docs/ et governance/
 donc le fichier .env (secrets) n'est visible dans aucun conteneur de traitement.
 """
 import os
+import shlex
 import subprocess
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -40,14 +41,19 @@ LIMIT = os.environ.get("PRODUCER_LIMIT", "5000")
 RATE = os.environ.get("PRODUCER_RATE", "0")
 
 
+def vol(sub, target):
+    """Option -v entre guillemets : le chemin du projet peut contenir des espaces ou une apostrophe."""
+    return f"-v {shlex.quote(f'{HOST}/{sub}:{target}')} "
+
+
 def spark_task(task_id, script, packages=DELTA, kafka_network=False, **kwargs):
     """Tache Spark : meme `docker run` que scripts/run_partie1.ps1 (fonction Lancer-Spark)."""
     network = f"--network {NETWORK} " if kafka_network else ""
     cmd = (
         "set -euo pipefail; "
         f"docker run --rm -u root {network}"
-        f"-v {HOST}/src:/app/src:ro -v {HOST}/data:/app/data -v {HOST}/docs:/app/docs "
-        f"-v {HOST}/tests:/app/tests:ro -v {HOST}/.ivy:/tmp/ivy "
+        f"{vol('src', '/app/src:ro')}{vol('data', '/app/data')}{vol('docs', '/app/docs')}"
+        f"{vol('tests', '/app/tests:ro')}{vol('.ivy', '/tmp/ivy')}"
         f"{SPARK_IMAGE} /opt/spark/bin/spark-submit --driver-memory {DRIVER_MEMORY} "
         f"--conf spark.jars.ivy=/tmp/ivy --packages {packages} /app/{script}"
     )
@@ -61,8 +67,8 @@ def tools_task(task_id, script, args="", env=(), data_writable=False, **kwargs):
     cmd = (
         "set -euo pipefail; "
         f"docker run --rm --network {NETWORK} -w /app "
-        f"-v {HOST}/src:/app/src:ro -v {HOST}/data:/app/data{data_mode} "
-        f"-v {HOST}/docs:/app/docs -v {HOST}/governance:/app/governance "
+        f"{vol('src', '/app/src:ro')}{vol('data', '/app/data' + data_mode)}"
+        f"{vol('docs', '/app/docs')}{vol('governance', '/app/governance')}"
         f"{env_flags} {TOOLS_IMAGE} python /app/{script} {args}"
     )
     return BashOperator(task_id=task_id, bash_command=cmd, **kwargs)

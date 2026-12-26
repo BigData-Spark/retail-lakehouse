@@ -14,7 +14,8 @@ le **moindre privilège** et l'**absence de secret dans le dépôt Git** ; les l
 
 ## 2. Réseau et ports
 Tous les ports publiés sont limités à `127.0.0.1` (inaccessibles depuis le réseau local) :
-Kafka 9092, Airflow 8080, MLflow 5000, Superset 8088, Grafana 3000. **PostgreSQL n'est pas publié du tout** :
+Kafka 9092, Airflow 8080, MLflow 5000, Superset 8088, Grafana 3000. L'application Streamlit (8501) l'est aussi quand elle est lancée avec
+`--server.address 127.0.0.1`, comme indiqué dans le README. **PostgreSQL n'est pas publié du tout** :
 seuls les conteneurs du réseau `retail-lakehouse_default` peuvent l'atteindre.
 
 ## 3. Séparation des rôles
@@ -36,6 +37,7 @@ seuls les conteneurs du réseau `retail-lakehouse_default` peuvent l'atteindre.
 | Airflow | `admin` | inscription désactivée ; mot de passe dans `.env` |
 | Superset | `admin` (rôle Admin), `analyste` (rôle Gamma, lecture) | pas d'inscription libre, CSRF actif, connexion aux données en **lecture seule** et sans DML |
 | Grafana | `admin` | inscription et accès anonyme désactivés, tableaux de bord provisionnés non modifiables depuis l'interface |
+| Streamlit | aucun (accès local uniquement) | lecture seule ; lit l'état d'Airflow et de Kafka par `docker exec`, sans mot de passe dans le code |
 | MLflow | aucun (accès local uniquement) | pas d'authentification native en 2.17 : l'exposition est limitée par le port `127.0.0.1` |
 
 ## 4. Protection des données
@@ -43,9 +45,9 @@ seuls les conteneurs du réseau `retail-lakehouse_default` peuvent l'atteindre.
 - `silver/online_retail` ne contient que `CustomerHash` ; les dashboards n'exposent que des agrégats (voir `governance/rgpd.md`).
 - Great Expectations vérifie que `CustomerHash` n'est jamais vide (contrôle de la partie 1).
 
-## 5. Limites connues (à citer dans le rapport)
+## 5. Limites connues
 1. **Socket Docker monté dans Airflow** : permet au DAG de lancer les conteneurs Spark, mais équivaut à un accès administrateur à Docker sur la machine hôte. Acceptable en local ; en production : `KubernetesPodOperator`, cluster Spark dédié ou `SparkSubmitOperator`.
 2. **Kafka en PLAINTEXT sans authentification** (partie 1) : protégé uniquement par le port local. En production : SASL + TLS.
 3. **Pas de TLS** entre conteneurs ni vers les interfaces web (HTTP sur localhost).
 4. **Conteneurs Spark exécutés en `root`** (choix de la partie 1 pour les droits sur les volumes).
-5. MLflow sans authentification ; Superset en rôle Gamma nécessite un rôle personnalisé pour restreindre les jeux de données (voir `docs/partie3_orchestration.md`).
+5. MLflow et Streamlit sans authentification ; Superset en rôle Gamma nécessite un rôle personnalisé pour restreindre les jeux de données (voir `docs/partie3_orchestration.md`).

@@ -55,6 +55,24 @@ def main():
                        COUNT(DISTINCT CASE WHEN is_cancelled THEN InvoiceNo END) AS factures_annulees
                 FROM online_retail GROUP BY mois ORDER BY mois
             """,
+            # Croise pays et mois : utilise par les filtres de l'application Streamlit.
+            # 1) un montant par facture, 2) les totaux par mois et par pays.
+            "Ventes par pays et par mois": """
+                WITH factures AS (
+                    SELECT InvoiceNo, Country, TRUNC(InvoiceDay, 'month') AS mois,
+                           SUM(CAST(TotalAmount AS DECIMAL(20,2))) AS montant_net,
+                           SUM(CASE WHEN NOT is_cancelled AND Quantity > 0
+                                    THEN CAST(TotalAmount AS DECIMAL(20,2)) END) AS montant_vente,
+                           SUM(GREATEST(Quantity, 0)) AS vendues,
+                           SUM(CASE WHEN is_return THEN -Quantity ELSE 0 END) AS retournees
+                    FROM online_retail GROUP BY InvoiceNo, Country, TRUNC(InvoiceDay, 'month')
+                )
+                SELECT mois, Country, SUM(montant_net) AS ca_net,
+                       COALESCE(SUM(montant_vente), 0) AS ventes_avant_retours,
+                       COUNT(montant_vente) AS commandes,
+                       SUM(vendues) AS unites_vendues, SUM(retournees) AS unites_retournees
+                FROM factures GROUP BY mois, Country ORDER BY mois, Country
+            """,
         }
         # Les classements et la série quotidienne lisent des tables Gold existantes.
         outputs = {
@@ -62,6 +80,7 @@ def main():
             "Ventes mensuelles": "monthly_sales",
             "Retours en unites": "return_summary",
             "Annulations mensuelles": "monthly_cancellations",
+            "Ventes par pays et par mois": "country_monthly_sales",
         }
         for title, query in reports.items():
             print(title, flush=True)

@@ -1,5 +1,6 @@
 ﻿pyspark==3.5.3
 delta-spark==3.2.1
+deltalake==0.22.3
 kafka-python==2.0.2
 great-expectations==0.18.21
 pandas==2.2.3

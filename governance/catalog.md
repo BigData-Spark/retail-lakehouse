@@ -1,6 +1,6 @@
 # Catalogue de métadonnées du Lakehouse
 
-_Généré le 2026-12-14 16:02 UTC à partir de `governance/catalog/catalog.yml` et des schémas Delta réels. Ne pas éditer à la main : modifier le YAML puis relancer `src/governance/build_catalog.py` (tâche `build_catalog` du DAG)._
+_Généré le 2026-12-26 18:24 UTC à partir de `governance/catalog/catalog.yml` et des schémas Delta réels. Ne pas éditer à la main : modifier le YAML puis relancer `src/governance/build_catalog.py` (tâche `build_catalog` du DAG)._
 
 ## Lignage des données
 
@@ -17,6 +17,7 @@ flowchart LR
   gold_monthly_sales["gold.monthly_sales"]
   gold_return_summary["gold.return_summary"]
   gold_monthly_cancellations["gold.monthly_cancellations"]
+  gold_country_monthly_sales["gold.country_monthly_sales"]
   gold_daily_ml_features["gold.daily_ml_features"]
   gold_daily_predictions["gold.daily_predictions"]
   gold_model_metrics["gold.model_metrics"]
@@ -33,6 +34,7 @@ flowchart LR
   gold_daily_sales --> gold_monthly_sales
   silver_online_retail --> gold_return_summary
   silver_online_retail --> gold_monthly_cancellations
+  silver_online_retail --> gold_country_monthly_sales
   gold_daily_sales --> gold_daily_ml_features
   gold_daily_ml_features --> gold_daily_predictions
   gold_daily_predictions --> gold_model_metrics
@@ -65,6 +67,7 @@ flowchart LR
 | `gold.monthly_sales` | gold | Membre 2 | non | Illimitee |
 | `gold.return_summary` | gold | Membre 2 | non | Illimitee |
 | `gold.monthly_cancellations` | gold | Membre 2 | non | Illimitee |
+| `gold.country_monthly_sales` | gold | Membre 2 | non | Illimitee |
 | `gold.daily_ml_features` | gold | Membre 2 | non | Illimitee |
 | `gold.daily_predictions` | gold | Membre 2 | non | Illimitee |
 | `gold.model_metrics` | gold | Membre 2 | non | Illimitee (l'historique complet est dans MLflow) |
@@ -81,7 +84,7 @@ Transactions historiques UCI Online Retail, telles que recues du CSV (tout en te
 - **Dépend de** : aucune (source externe)
 - **Données personnelles** : OUI - Identifiant client EN CLAIR : acces restreint, duree de conservation limitee (voir governance/rgpd.md).
 - **Durée de conservation** : 12 mois maximum, puis purge ou pseudonymisation (proposition a valider)
-- **État au build** : 541 909 lignes  version Delta 4  dernier commit 2026-12-14 15:47 UTC
+- **État au build** : 541 909 lignes  version Delta 5  dernier commit 2026-12-26 17:27 UTC
 - **Règles de qualité** :
   - Rechargement complet rejouable (mode overwrite)
   - Volume de reference : 541 909 lignes
@@ -109,7 +112,7 @@ Evenements recus depuis Kafka (topic retail_transactions) par Spark Structured S
 - **Dépend de** : aucune (source externe)
 - **Données personnelles** : OUI - Identifiant client EN CLAIR dans le message Kafka.
 - **Durée de conservation** : 12 mois maximum ; le topic Kafka a sa propre retention broker
-- **État au build** : 45 000 lignes  version Delta 7  dernier commit 2026-12-14 15:49 UTC
+- **État au build** : 10 000 lignes  version Delta 1  dernier commit 2026-12-26 17:28 UTC
 - **Règles de qualité** :
   - Checkpoint Spark : traitement exactly-once, reprise au bon offset
   - Doublons de rejeu elimines en Silver (cle metier)
@@ -140,7 +143,7 @@ Transactions nettoyees, typees, dedoublonnees ; annulations et retours identifie
 - **Dépend de** : `bronze.online_retail`, `bronze.online_retail_stream`
 - **Données personnelles** : OUI - Pseudonyme SHA-256 de CustomerID (voir limites dans governance/rgpd.md). Ne jamais afficher.
 - **Durée de conservation** : 36 mois (proposition a valider)
-- **État au build** : 534 127 lignes  version Delta 3  dernier commit 2026-12-14 15:51 UTC
+- **État au build** : 534 127 lignes  version Delta 6  dernier commit 2026-12-26 17:28 UTC
 - **Règles de qualité** :
   - InvoiceNo non nul
   - InvoiceDate non nul et de type timestamp
@@ -176,7 +179,7 @@ Transactions invalides conservees pour analyse, avec la raison du rejet (CDC 5.1
 - **Dépend de** : `bronze.online_retail`, `bronze.online_retail_stream`
 - **Données personnelles** : OUI - CustomerID EN CLAIR dans les rejets (point d'attention RGPD).
 - **Durée de conservation** : 6 mois (donnees d'analyse qualite uniquement)
-- **État au build** : 2 512 lignes  version Delta 5  dernier commit 2026-12-14 15:51 UTC
+- **État au build** : 2 512 lignes  version Delta 6  dernier commit 2026-12-26 17:28 UTC
 - **Règles de qualité** :
   - Chaque ligne a un reject_reason non nul
   - Volume de reference : 2 512 lignes
@@ -205,7 +208,7 @@ CA net et nombre de factures par jour.
 - **Dépend de** : `silver.online_retail`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee (agregats sans donnee personnelle)
-- **État au build** : 305 lignes  version Delta 0  dernier commit 2026-12-14 15:55 UTC
+- **État au build** : 305 lignes  version Delta 6  dernier commit 2026-12-26 17:29 UTC
 - **Règles de qualité** :
   - Somme du CA = CA Silver (verifie a chaque execution)
 
@@ -225,7 +228,7 @@ CA net et quantite nette par produit.
 - **Dépend de** : `silver.online_retail`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee
-- **État au build** : 3 938 lignes  version Delta 0  dernier commit 2026-12-14 15:55 UTC
+- **État au build** : 3 938 lignes  version Delta 6  dernier commit 2026-12-26 17:29 UTC
 - **Règles de qualité** :
   - Somme du CA = CA Silver
 
@@ -245,7 +248,7 @@ CA net, quantite et factures par pays.
 - **Dépend de** : `silver.online_retail`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee
-- **État au build** : 38 lignes  version Delta 0  dernier commit 2026-12-14 15:55 UTC
+- **État au build** : 38 lignes  version Delta 6  dernier commit 2026-12-26 17:30 UTC
 - **Règles de qualité** :
   - Somme du CA = CA Silver
 
@@ -266,7 +269,7 @@ Indicateurs globaux : CA net, commandes, quantite nette, panier moyen.
 - **Dépend de** : `silver.online_retail`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee
-- **État au build** : 1 lignes  version Delta 0  dernier commit 2026-12-14 15:57 UTC
+- **État au build** : 1 lignes  version Delta 6  dernier commit 2026-12-26 18:23 UTC
 
 | Colonne | Type | Description |
 |---|---|---|
@@ -285,7 +288,7 @@ CA net par mois.
 - **Dépend de** : `gold.daily_sales`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee
-- **État au build** : 13 lignes  version Delta 0  dernier commit 2026-12-14 15:57 UTC
+- **État au build** : 13 lignes  version Delta 6  dernier commit 2026-12-26 18:23 UTC
 
 | Colonne | Type | Description |
 |---|---|---|
@@ -302,7 +305,7 @@ Volumes et taux de retour.
 - **Dépend de** : `silver.online_retail`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee
-- **État au build** : 1 lignes  version Delta 0  dernier commit 2026-12-14 15:57 UTC
+- **État au build** : 1 lignes  version Delta 6  dernier commit 2026-12-26 18:23 UTC
 
 | Colonne | Type | Description |
 |---|---|---|
@@ -320,12 +323,36 @@ Factures d'annulation distinctes par mois.
 - **Dépend de** : `silver.online_retail`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee
-- **État au build** : 13 lignes  version Delta 0  dernier commit 2026-12-14 15:58 UTC
+- **État au build** : 13 lignes  version Delta 6  dernier commit 2026-12-26 18:23 UTC
 
 | Colonne | Type | Description |
 |---|---|---|
 | `mois` | date | Premier jour du mois |
 | `factures_annulees` | long | Factures d'annulation distinctes |
+
+## `gold.country_monthly_sales`  ·  couche gold
+
+Ventes par pays et par mois, pour les filtres de l'application Streamlit.
+
+- **Responsable** : Membre 2 - Analytics et Machine Learning
+- **Source / provenance** : silver.online_retail (Spark SQL)
+- **Produit par** : `src/sql/analyse_ventes.py` · **chemin** : `data/lakehouse/gold/country_monthly_sales`
+- **Dépend de** : `silver.online_retail`
+- **Données personnelles** : non. 
+- **Durée de conservation** : Illimitee
+- **État au build** : 314 lignes  version Delta 0  dernier commit 2026-12-26 18:23 UTC
+- **Règles de qualité** :
+  - Somme du CA et des commandes = gold.sales_summary
+
+| Colonne | Type | Description |
+|---|---|---|
+| `mois` | date | Premier jour du mois |
+| `Country` | string | Pays |
+| `ca_net` | decimal | CA net (GBP) |
+| `ventes_avant_retours` | decimal | Montant des commandes avant retours (GBP) |
+| `commandes` | long | Factures avec au moins une vente |
+| `unites_vendues` | long | Unites vendues |
+| `unites_retournees` | long | Unites retournees |
 
 ## `gold.daily_ml_features`  ·  couche gold
 
@@ -337,7 +364,7 @@ Variables du modele de prevision du CA journalier (une ligne par date, jours san
 - **Dépend de** : `gold.daily_sales`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee
-- **État au build** : 367 lignes  version Delta 0  dernier commit 2026-12-14 15:59 UTC
+- **État au build** : 367 lignes  version Delta 5  dernier commit 2026-12-26 17:31 UTC
 - **Règles de qualité** :
   - Aucune variable historique ne regarde le jour a predire (pas de fuite de donnees)
 
@@ -364,7 +391,7 @@ CA observe et previsions des modeles sur la periode de test (derniers 20 % de l'
 - **Dépend de** : `gold.daily_ml_features`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee
-- **État au build** : 74 lignes  version Delta 0  dernier commit 2026-12-14 16:01 UTC
+- **État au build** : 74 lignes  version Delta 7  dernier commit 2026-12-26 17:33 UTC
 - **Règles de qualité** :
   - Separation chronologique entrainement/test
 
@@ -387,7 +414,7 @@ MAE, RMSE et R2 de chaque modele et de la reference sur la periode de test.
 - **Dépend de** : `gold.daily_predictions`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee (l'historique complet est dans MLflow)
-- **État au build** : 4 lignes  version Delta 0  dernier commit 2026-12-14 16:01 UTC
+- **État au build** : 4 lignes  version Delta 7  dernier commit 2026-12-26 17:34 UTC
 
 | Colonne | Type | Description |
 |---|---|---|

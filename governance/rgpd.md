@@ -24,6 +24,7 @@
 | `bronze/online_retail`, `bronze/online_retail_stream` | **clair** | conservation de la donnée brute (CDC 4.2) |
 | `silver/rejects` | **clair** | les lignes rejetées gardent toutes leurs colonnes brutes |
 | `silver/online_retail` | pseudonyme SHA-256 (`CustomerHash`) | jamais affiché |
+| Application Streamlit | **absent de l'affichage** | affiche les agrégats Gold ; lit Bronze et Silver seulement pour compter des lignes et retrouver le nom des produits |
 | `gold/*`, `serving.*`, Superset, Grafana, MLflow | **absent** | agrégats uniquement ; l'export vers `serving` refuse toute colonne `customer*` |
 
 ## 3. Mesures de minimisation et de protection (liste du CDC)
@@ -47,13 +48,13 @@
 | Métriques Grafana | 30 jours | purge automatique par le collecteur |
 | Expériences MLflow | durée du projet | aucune donnée personnelle (paramètres, métriques, prévisions agrégées) |
 
-La purge n'est pas automatisée : elle serait une tâche Airflow supplémentaire (suppression Delta par date d'ingestion) ; à citer en perspective.
+La purge n'est pas automatisée : elle serait une tâche Airflow supplémentaire (suppression Delta par date d'ingestion).
 
 ## 4 bis. Droits des personnes (procédure documentée)
 - **Accès / portabilité** : retrouver les lignes d'un client = calculer le SHA-256 de son identifiant et filtrer `silver`; en Bronze, filtrer sur `CustomerID`.
 - **Effacement** : `DELETE FROM` Delta sur Bronze (clair), rejets (clair) et Silver (hash), puis relancer le DAG pour reconstruire Gold ; les agrégats ne contiennent plus de lien avec la personne.
 
-## 5. Points d'attention à traiter avec les binômes (constats de relecture du code)
-1. **Pseudonymisation faible** : `bronze_to_silver.py` calcule `sha2(CustomerID, 256)` **sans sel**. Les identifiants sont des entiers de 5 chiffres : on retrouve n'importe quel identifiant en hachant les ~100 000 valeurs possibles. Ce pseudonyme reste donc, en pratique, ré-identifiable. **Correctif recommandé** : HMAC-SHA256 avec une clé secrète conservée hors du lac (variable d'environnement), par exemple `F.sha2(F.concat(F.lit(SECRET), id), 256)`. La modification touche Silver (schéma figé « à trois ») : à décider avec le membre 1.
+## 5. Limites connues
+1. **Pseudonymisation faible** : `bronze_to_silver.py` calcule `sha2(CustomerID, 256)` **sans sel**. Les identifiants sont des entiers de 5 chiffres : on retrouve n'importe quel identifiant en hachant les ~100 000 valeurs possibles. Ce pseudonyme reste donc, en pratique, ré-identifiable. **Correctif recommandé** : HMAC-SHA256 avec une clé secrète conservée hors du lac (variable d'environnement), par exemple `F.sha2(F.concat(F.lit(SECRET), id), 256)`. La modification touche Silver (schéma figé « à trois ») : à décider en équipe.
 2. **Identifiant en clair dans `silver/rejects`** : la table de rejets conserve `CustomerID` brut. Recommandation : le pseudonymiser comme Silver, ou limiter sa durée à 6 mois comme prévu ci-dessus.
-3. **Bronze en clair** : choix assumé par le CDC (donnée brute), compensé par la durée de conservation et la limitation d'accès ; à présenter comme tel dans le rapport.
+3. **Bronze en clair** : choix assumé par le CDC (donnée brute), compensé par la durée de conservation et la limitation d'accès.

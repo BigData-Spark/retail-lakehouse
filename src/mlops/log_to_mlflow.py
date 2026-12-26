@@ -1,9 +1,9 @@
 """Tache 10 du DAG (CDC 8.2) : enregistrement des resultats dans MLflow.
 
 Pour chaque execution du pipeline, cree un run parent et un run enfant par modele :
-  - parametres  : hyperparametres MLlib (lus dans data/models/<modele>/metadata) + decoupage chronologique
+  - parametres  : etapes du Pipeline et hyperparametres MLlib (lus dans data/models/<modele>) + decoupage chronologique
   - metriques   : MAE, RMSE, R2 (gold/model_metrics) + gain de MAE par rapport a la reference J-7
-  - artefacts   : modele MLlib sauvegarde + predictions du jeu de test (CSV)
+  - artefacts   : PipelineModel MLlib sauvegarde + predictions du jeu de test (CSV)
 Le meilleur modele ML (MAE la plus basse, hors reference) est ajoute au Model Registry.
 Aucun entrainement ici : on journalise ce que train_models.py a produit (aucun code des binomes modifie).
 """
@@ -44,15 +44,25 @@ def wait_for_server(client, attempts=20):
     raise SystemExit("ECHEC : serveur MLflow injoignable")
 
 
+def read_metadata(folder: Path) -> dict:
+    """Lit le fichier metadata ecrit par Spark (classe, parametres, version)."""
+    files = sorted((folder / "metadata").glob("part-*"))
+    return json.loads(files[0].read_text(encoding="utf-8").splitlines()[0]) if files else {}
+
+
 def spark_params(model_dir: Path) -> dict:
-    """Hyperparametres reels du modele, ecrits par Spark dans metadata/part-00000."""
-    files = sorted((model_dir / "metadata").glob("part-*"))
-    if not files:
+    """Etapes du PipelineModel et hyperparametres reels du modele (derniere etape)."""
+    # Les dossiers des etapes commencent par leur numero : 0_..., 1_..., 2_...
+    stages = sorted((model_dir / "stages").glob("*"), key=lambda p: int(p.name.split("_")[0]))
+    meta = read_metadata(stages[-1] if stages else model_dir)
+    if not meta:
         return {}
-    meta = json.loads(files[0].read_text(encoding="utf-8").splitlines()[0])
     params = {f"spark.{k}": str(v)[:250] for k, v in meta.get("paramMap", {}).items()}
     params["spark.class"] = meta.get("class", "")
     params["spark.version"] = meta.get("sparkVersion", "")
+    if stages:
+        names = [read_metadata(stage).get("class", "").split(".")[-1] for stage in stages]
+        params["spark.pipeline"] = " -> ".join(names)
     return params
 
 
@@ -75,7 +85,8 @@ def main() -> int:
     best_name, best_mae, best_run = None, float("inf"), None
     with mlflow.start_run(run_name=f"pipeline_{run_label}") as parent:
         mlflow.set_tags({"airflow_run_id": run_label, "dataset": "UCI Online Retail",
-                         "target": "chiffre d'affaires journalier net (GBP)", "split": "chronologique 80/20"})
+                         "target": "chiffre d'affaires journalier net (GBP)", "split": "chronologique 80/20",
+                         "retraining": "chaque semaine de test, sur le passe seulement"})
         mlflow.log_params({"test_start": str(preds["InvoiceDay"].min()), "test_end": str(preds["InvoiceDay"].max()),
                            "test_days": len(preds), "history_days": total_days if total_days is not None else "n/a"})
         for model, (column, folder) in MODELS.items():

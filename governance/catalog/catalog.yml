@@ -229,6 +229,26 @@ tables:
   - {name: mois, type: date, description: "Premier jour du mois"}
   - {name: factures_annulees, type: long, description: "Factures d'annulation distinctes"}
 
+- name: gold.country_monthly_sales
+  path: gold/country_monthly_sales
+  layer: gold
+  owner: m2
+  description: "Ventes par pays et par mois, pour les filtres de l'application Streamlit."
+  source: "silver.online_retail (Spark SQL)"
+  produced_by: src/sql/analyse_ventes.py
+  upstream: [silver.online_retail]
+  personal_data: {contains: false}
+  retention: "Illimitee"
+  quality_rules: ["Somme du CA et des commandes = gold.sales_summary"]
+  columns:
+  - {name: mois, type: date, description: "Premier jour du mois"}
+  - {name: Country, type: string, description: "Pays"}
+  - {name: ca_net, type: decimal, description: "CA net (GBP)"}
+  - {name: ventes_avant_retours, type: decimal, description: "Montant des commandes avant retours (GBP)"}
+  - {name: commandes, type: long, description: "Factures avec au moins une vente"}
+  - {name: unites_vendues, type: long, description: "Unites vendues"}
+  - {name: unites_retournees, type: long, description: "Unites retournees"}
+
 - name: gold.daily_ml_features
   path: gold/daily_ml_features
   layer: gold
