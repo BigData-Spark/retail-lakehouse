@@ -123,6 +123,7 @@ Les règles complètes sont dans [`docs/regles_silver.md`](docs/regles_silver.md
 | `daily_sales`, `monthly_sales` | Chiffre d'affaires par jour et par mois |
 | `country_sales`, `product_revenue` | Ventes par pays et par produit |
 | `country_monthly_sales` | Ventes croisées par pays et par mois |
+| `sales_cube` | Cube pays × mois avec tous les totaux (`GROUP BY CUBE`) |
 | `sales_summary` | Chiffre d'affaires, commandes, panier moyen |
 | `return_summary`, `monthly_cancellations` | Retours et annulations |
 | `daily_ml_features` | Variables du modèle |
@@ -266,7 +267,7 @@ Il montre aussi l'état et la durée de chaque tâche Airflow :
 
 | Sujet | Ce qui est fait |
 |---|---|
-| **Catalogue** | 17 tables décrites : colonnes, origine, responsable, données personnelles, durée de conservation |
+| **Catalogue** | 18 tables décrites : colonnes, origine, responsable, données personnelles, durée de conservation |
 | **Contrôle du schéma** | Le catalogue est comparé aux vraies tables et signale les différences |
 | **Mots de passe** | Créés au hasard dans `.env`, un fichier qui n'est jamais envoyé sur Git |
 | **Réseau** | Les interfaces sont accessibles seulement depuis l'ordinateur local |

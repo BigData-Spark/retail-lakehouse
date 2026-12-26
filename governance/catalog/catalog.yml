@@ -249,6 +249,25 @@ tables:
   - {name: unites_vendues, type: long, description: "Unites vendues"}
   - {name: unites_retournees, type: long, description: "Unites retournees"}
 
+- name: gold.sales_cube
+  path: gold/sales_cube
+  layer: gold
+  owner: m2
+  description: "Cube analytique pays x mois (GROUP BY CUBE) : detail, totaux par mois, par pays et total general."
+  source: "silver.online_retail (Spark SQL)"
+  produced_by: src/sql/analyse_ventes.py
+  upstream: [silver.online_retail]
+  personal_data: {contains: false}
+  retention: "Illimitee"
+  quality_rules: ["Total general = gold.sales_summary", "Filtrer sur un seul niveau avant d'additionner"]
+  columns:
+  - {name: niveau, type: string, description: "pays et mois, total du mois, total du pays ou total general"}
+  - {name: mois, type: date, description: "Premier jour du mois, vide pour un total sur tous les mois"}
+  - {name: Country, type: string, description: "Pays, vide pour un total sur tous les pays"}
+  - {name: ca_net, type: decimal, description: "CA net (GBP)"}
+  - {name: commandes, type: long, description: "Factures avec au moins une vente"}
+  - {name: panier_moyen, type: decimal, description: "Montant moyen d'une commande avant retours (GBP)"}
+
 - name: gold.daily_ml_features
   path: gold/daily_ml_features
   layer: gold

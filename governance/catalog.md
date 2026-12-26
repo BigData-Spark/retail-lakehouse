@@ -1,6 +1,6 @@
 # Catalogue de métadonnées du Lakehouse
 
-_Généré le 2026-12-26 18:24 UTC à partir de `governance/catalog/catalog.yml` et des schémas Delta réels. Ne pas éditer à la main : modifier le YAML puis relancer `src/governance/build_catalog.py` (tâche `build_catalog` du DAG)._
+_Généré le 2026-12-26 19:35 UTC à partir de `governance/catalog/catalog.yml` et des schémas Delta réels. Ne pas éditer à la main : modifier le YAML puis relancer `src/governance/build_catalog.py` (tâche `build_catalog` du DAG)._
 
 ## Lignage des données
 
@@ -18,6 +18,7 @@ flowchart LR
   gold_return_summary["gold.return_summary"]
   gold_monthly_cancellations["gold.monthly_cancellations"]
   gold_country_monthly_sales["gold.country_monthly_sales"]
+  gold_sales_cube["gold.sales_cube"]
   gold_daily_ml_features["gold.daily_ml_features"]
   gold_daily_predictions["gold.daily_predictions"]
   gold_model_metrics["gold.model_metrics"]
@@ -35,6 +36,7 @@ flowchart LR
   silver_online_retail --> gold_return_summary
   silver_online_retail --> gold_monthly_cancellations
   silver_online_retail --> gold_country_monthly_sales
+  silver_online_retail --> gold_sales_cube
   gold_daily_sales --> gold_daily_ml_features
   gold_daily_ml_features --> gold_daily_predictions
   gold_daily_predictions --> gold_model_metrics
@@ -68,6 +70,7 @@ flowchart LR
 | `gold.return_summary` | gold | Membre 2 | non | Illimitee |
 | `gold.monthly_cancellations` | gold | Membre 2 | non | Illimitee |
 | `gold.country_monthly_sales` | gold | Membre 2 | non | Illimitee |
+| `gold.sales_cube` | gold | Membre 2 | non | Illimitee |
 | `gold.daily_ml_features` | gold | Membre 2 | non | Illimitee |
 | `gold.daily_predictions` | gold | Membre 2 | non | Illimitee |
 | `gold.model_metrics` | gold | Membre 2 | non | Illimitee (l'historique complet est dans MLflow) |
@@ -269,7 +272,7 @@ Indicateurs globaux : CA net, commandes, quantite nette, panier moyen.
 - **Dépend de** : `silver.online_retail`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee
-- **État au build** : 1 lignes  version Delta 6  dernier commit 2026-12-26 18:23 UTC
+- **État au build** : 1 lignes  version Delta 7  dernier commit 2026-12-26 19:34 UTC
 
 | Colonne | Type | Description |
 |---|---|---|
@@ -288,7 +291,7 @@ CA net par mois.
 - **Dépend de** : `gold.daily_sales`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee
-- **État au build** : 13 lignes  version Delta 6  dernier commit 2026-12-26 18:23 UTC
+- **État au build** : 13 lignes  version Delta 7  dernier commit 2026-12-26 19:34 UTC
 
 | Colonne | Type | Description |
 |---|---|---|
@@ -305,7 +308,7 @@ Volumes et taux de retour.
 - **Dépend de** : `silver.online_retail`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee
-- **État au build** : 1 lignes  version Delta 6  dernier commit 2026-12-26 18:23 UTC
+- **État au build** : 1 lignes  version Delta 7  dernier commit 2026-12-26 19:34 UTC
 
 | Colonne | Type | Description |
 |---|---|---|
@@ -323,7 +326,7 @@ Factures d'annulation distinctes par mois.
 - **Dépend de** : `silver.online_retail`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee
-- **État au build** : 13 lignes  version Delta 6  dernier commit 2026-12-26 18:23 UTC
+- **État au build** : 13 lignes  version Delta 7  dernier commit 2026-12-26 19:34 UTC
 
 | Colonne | Type | Description |
 |---|---|---|
@@ -340,7 +343,7 @@ Ventes par pays et par mois, pour les filtres de l'application Streamlit.
 - **Dépend de** : `silver.online_retail`
 - **Données personnelles** : non. 
 - **Durée de conservation** : Illimitee
-- **État au build** : 314 lignes  version Delta 0  dernier commit 2026-12-26 18:23 UTC
+- **État au build** : 314 lignes  version Delta 1  dernier commit 2026-12-26 19:34 UTC
 - **Règles de qualité** :
   - Somme du CA et des commandes = gold.sales_summary
 
@@ -353,6 +356,30 @@ Ventes par pays et par mois, pour les filtres de l'application Streamlit.
 | `commandes` | long | Factures avec au moins une vente |
 | `unites_vendues` | long | Unites vendues |
 | `unites_retournees` | long | Unites retournees |
+
+## `gold.sales_cube`  ·  couche gold
+
+Cube analytique pays x mois (GROUP BY CUBE) : detail, totaux par mois, par pays et total general.
+
+- **Responsable** : Membre 2 - Analytics et Machine Learning
+- **Source / provenance** : silver.online_retail (Spark SQL)
+- **Produit par** : `src/sql/analyse_ventes.py` · **chemin** : `data/lakehouse/gold/sales_cube`
+- **Dépend de** : `silver.online_retail`
+- **Données personnelles** : non. 
+- **Durée de conservation** : Illimitee
+- **État au build** : 366 lignes  version Delta 0  dernier commit 2026-12-26 19:34 UTC
+- **Règles de qualité** :
+  - Total general = gold.sales_summary
+  - Filtrer sur un seul niveau avant d'additionner
+
+| Colonne | Type | Description |
+|---|---|---|
+| `niveau` | string | pays et mois, total du mois, total du pays ou total general |
+| `mois` | date | Premier jour du mois, vide pour un total sur tous les mois |
+| `Country` | string | Pays, vide pour un total sur tous les pays |
+| `ca_net` | decimal | CA net (GBP) |
+| `commandes` | long | Factures avec au moins une vente |
+| `panier_moyen` | decimal | Montant moyen d'une commande avant retours (GBP) |
 
 ## `gold.daily_ml_features`  ·  couche gold
 

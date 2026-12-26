@@ -52,7 +52,7 @@ l'export copie donc les tables Gold agrégées (sans aucune donnée client).
 | `src/monitoring/collect_metrics.py` | métriques Kafka/volumes/rejets/fraîcheur/qualité → PostgreSQL `monitoring` (toutes les 30 s) |
 | `grafana/provisioning/`, `grafana/dashboards/pipeline_monitoring.json` | sources de données et tableau de bord (13 panneaux) chargés automatiquement |
 | `superset/bootstrap_dashboard.py`, `superset/superset_config.py` | création du dashboard par l'API ; configuration sans secret |
-| `src/governance/build_catalog.py`, `governance/catalog/catalog.yml` | catalogue (17 tables) → `governance/catalog.md` et `.json` + détection de dérive de schéma |
+| `src/governance/build_catalog.py`, `governance/catalog/catalog.yml` | catalogue (18 tables) → `governance/catalog.md` et `.json` + détection de dérive de schéma |
 | `governance/securite.md`, `governance/rgpd.md` | sécurité (10.2) et RGPD (10.3) |
 | `docker/airflow`, `docker/tools`, `docker/superset`, `docker/postgres/init-db.sh` | images et initialisation des bases et des rôles |
 | `tests/test_partie3.py` | 6 tests (catalogue, garde-fou RGPD, structure du DAG, propagation des échecs) |
@@ -135,7 +135,7 @@ Vérifié le 26/12/2026 sur les données réelles, sous Windows avec Docker Desk
 - MLflow enregistre les 4 modèles, et la version la plus récente du registre porte l'alias `champion` ;
 - le tableau de bord Superset affiche les mêmes chiffres que Gold ;
 - Grafana affiche 10 000 messages Kafka consommés, un retard de 0 et la qualité en succès ;
-- le catalogue décrit 17 tables sans dérive de schéma ;
+- le catalogue décrit 18 tables sans dérive de schéma ;
 - les 6 tests de `tests/test_partie3.py` passent dans l'image Airflow (4 sous Windows, où les 2 tests Airflow sont ignorés).
 
 ## 10. Dépannage

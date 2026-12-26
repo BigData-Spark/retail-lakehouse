@@ -73,6 +73,25 @@ def main():
                        SUM(vendues) AS unites_vendues, SUM(retournees) AS unites_retournees
                 FROM factures GROUP BY mois, Country ORDER BY mois, Country
             """,
+            # Cube analytique pays x mois. GROUP BY CUBE calcule le detail et tous les totaux :
+            # par mois, par pays et general. "niveau" dit de quel total il s'agit.
+            # Ne jamais additionner deux niveaux : les ventes seraient comptees plusieurs fois.
+            "Cube pays x mois": """
+                WITH factures AS (
+                    SELECT InvoiceNo, Country, TRUNC(InvoiceDay, 'month') AS mois,
+                           SUM(CAST(TotalAmount AS DECIMAL(20,2))) AS montant_net,
+                           SUM(CASE WHEN NOT is_cancelled AND Quantity > 0
+                                    THEN CAST(TotalAmount AS DECIMAL(20,2)) END) AS montant_vente
+                    FROM online_retail GROUP BY InvoiceNo, Country, TRUNC(InvoiceDay, 'month')
+                )
+                SELECT CASE GROUPING_ID(mois, Country)
+                            WHEN 0 THEN 'pays et mois' WHEN 1 THEN 'total du mois'
+                            WHEN 2 THEN 'total du pays' ELSE 'total general' END AS niveau,
+                       mois, Country, SUM(montant_net) AS ca_net,
+                       COUNT(montant_vente) AS commandes,
+                       ROUND(AVG(montant_vente), 2) AS panier_moyen
+                FROM factures GROUP BY CUBE (mois, Country)
+            """,
         }
         # Les classements et la série quotidienne lisent des tables Gold existantes.
         outputs = {
@@ -81,6 +100,7 @@ def main():
             "Retours en unites": "return_summary",
             "Annulations mensuelles": "monthly_cancellations",
             "Ventes par pays et par mois": "country_monthly_sales",
+            "Cube pays x mois": "sales_cube",
         }
         for title, query in reports.items():
             print(title, flush=True)
@@ -88,6 +108,9 @@ def main():
             if title in outputs:
                 result.write.format("delta").mode("overwrite").save(
                     f"/app/data/lakehouse/gold/{outputs[title]}")
+            if title == "Cube pays x mois":  # 366 lignes : on affiche un resume
+                result.groupBy("niveau").count().orderBy("count").show(truncate=False)
+                result = result.where("niveau = 'total general'")
             result.show(result.count(), truncate=False)
     finally:
         spark.stop()

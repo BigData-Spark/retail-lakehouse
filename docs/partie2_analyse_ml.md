@@ -31,7 +31,7 @@ Le CA net additionne les montants signés de Silver, retours inclus. Le nombre d
 
 ## 3. Analyses avec Spark SQL
 
-`analyse_ventes.py` affiche les indicateurs et crée cinq tables :
+`analyse_ventes.py` affiche les indicateurs et crée six tables :
 
 | Table | Contenu |
 |---|---|
@@ -40,6 +40,7 @@ Le CA net additionne les montants signés de Silver, retours inclus. Le nombre d
 | `return_summary` | Volumes et taux de retour |
 | `monthly_cancellations` | Factures annulées par mois |
 | `country_monthly_sales` | Ventes par pays et par mois, pour les filtres de Streamlit |
+| `sales_cube` | Cube pays × mois : détail, totaux par mois, par pays et total général |
 
 **Définitions :**
 
@@ -61,6 +62,17 @@ Le CA net additionne les montants signés de Silver, retours inclus. Le nombre d
 | Premier pays | Royaume-Uni, 84,0 % du CA |
 
 La somme de `country_monthly_sales` donne exactement le même CA et le même nombre de commandes que `sales_summary`.
+
+**Le cube `sales_cube`** est calculé avec `GROUP BY CUBE (mois, Country)`. Il contient 366 lignes :
+
+| `niveau` | Lignes | Contenu |
+|---|---:|---|
+| `pays et mois` | 314 | Le détail |
+| `total du mois` | 13 | Tous les pays réunis |
+| `total du pays` | 38 | Tous les mois réunis |
+| `total general` | 1 | 9 747 579,22 £, 19 960 commandes, panier moyen de 533,14 £ |
+
+Il faut toujours filtrer sur un seul `niveau` avant d'additionner, sinon les ventes sont comptées plusieurs fois.
 
 ## 4. Variables du modèle
 

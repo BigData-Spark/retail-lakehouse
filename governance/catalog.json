@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T18:24:07.315149+00:00",
+  "generated_at": "2026-12-26T19:35:11.871883+00:00",
   "tables": [
     {
       "name": "bronze.online_retail",
@@ -541,9 +541,9 @@
         }
       ],
       "live": {
-        "version": 6,
+        "version": 7,
         "rows": 1,
-        "last_commit": "2026-12-26 18:23 UTC"
+        "last_commit": "2026-12-26 19:34 UTC"
       },
       "drift": []
     },
@@ -576,9 +576,9 @@
         }
       ],
       "live": {
-        "version": 6,
+        "version": 7,
         "rows": 13,
-        "last_commit": "2026-12-26 18:23 UTC"
+        "last_commit": "2026-12-26 19:34 UTC"
       },
       "drift": []
     },
@@ -616,9 +616,9 @@
         }
       ],
       "live": {
-        "version": 6,
+        "version": 7,
         "rows": 1,
-        "last_commit": "2026-12-26 18:23 UTC"
+        "last_commit": "2026-12-26 19:34 UTC"
       },
       "drift": []
     },
@@ -651,9 +651,9 @@
         }
       ],
       "live": {
-        "version": 6,
+        "version": 7,
         "rows": 13,
-        "last_commit": "2026-12-26 18:23 UTC"
+        "last_commit": "2026-12-26 19:34 UTC"
       },
       "drift": []
     },
@@ -713,9 +713,67 @@
         }
       ],
       "live": {
-        "version": 0,
+        "version": 1,
         "rows": 314,
-        "last_commit": "2026-12-26 18:23 UTC"
+        "last_commit": "2026-12-26 19:34 UTC"
+      },
+      "drift": []
+    },
+    {
+      "name": "gold.sales_cube",
+      "path": "gold/sales_cube",
+      "layer": "gold",
+      "owner": "m2",
+      "description": "Cube analytique pays x mois (GROUP BY CUBE) : detail, totaux par mois, par pays et total general.",
+      "source": "silver.online_retail (Spark SQL)",
+      "produced_by": "src/sql/analyse_ventes.py",
+      "upstream": [
+        "silver.online_retail"
+      ],
+      "personal_data": {
+        "contains": false
+      },
+      "retention": "Illimitee",
+      "quality_rules": [
+        "Total general = gold.sales_summary",
+        "Filtrer sur un seul niveau avant d'additionner"
+      ],
+      "columns": [
+        {
+          "name": "niveau",
+          "type": "string",
+          "description": "pays et mois, total du mois, total du pays ou total general"
+        },
+        {
+          "name": "mois",
+          "type": "date",
+          "description": "Premier jour du mois, vide pour un total sur tous les mois"
+        },
+        {
+          "name": "Country",
+          "type": "string",
+          "description": "Pays, vide pour un total sur tous les pays"
+        },
+        {
+          "name": "ca_net",
+          "type": "decimal",
+          "description": "CA net (GBP)"
+        },
+        {
+          "name": "commandes",
+          "type": "long",
+          "description": "Factures avec au moins une vente"
+        },
+        {
+          "name": "panier_moyen",
+          "type": "decimal",
+          "description": "Montant moyen d'une commande avant retours (GBP)"
+        }
+      ],
+      "live": {
+        "version": 0,
+        "rows": 366,
+        "last_commit": "2026-12-26 19:34 UTC"
       },
       "drift": []
     },
